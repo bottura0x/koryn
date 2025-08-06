@@ -5,11 +5,14 @@ Koryn é uma ferramenta CLI simples e poderosa para transcrever vídeos do YouTu
 ## ✨ Características
 
 - 📥 Download automático de áudio de vídeos do YouTube
-- 🎧 Transcrição usando o modelo `gpt-4o-transcribe` da OpenAI
+- 🎧 Transcrição usando modelos OpenAI avançados (`gpt-4o-transcribe` e `whisper-1`)
 - 📝 Salvamento automático em formato Markdown
-- 🚀 Interface CLI simples e intuitiva
+- 🎮 Interface CLI interativa e amigável
+- ⚡ Divisão automática para vídeos longos (>10 min)
+- 🛡️ Seleção inteligente de modelo baseada no tamanho
 - 🗂️ Organização automática de arquivos
 - ✅ Nomes de arquivo seguros e padronizados
+- 📊 Estatísticas detalhadas de transcrição
 
 ## 🚀 Instalação e Configuração
 
@@ -34,30 +37,35 @@ OPENAI_API_KEY=sua_chave_real_aqui
 
 ## 📖 Como Usar
 
-### Uso Básico
+### 🎮 Interface Interativa (Recomendado)
+```bash
+# Executar interface interativa
+uv run main.py
+```
+
+A interface interativa oferece:
+- 🎬 Menu para transcrever novos vídeos
+- 📁 Visualização de transcrições existentes  
+- ⚙️ Configurações avançadas
+- 📖 Abrir/deletar transcrições
+- ℹ️ Informações sobre o app
+
+### ⌨️ Uso Tradicional por Linha de Comando
 ```bash
 # Transcrever um vídeo do YouTube
 uv run main.py "https://www.youtube.com/watch?v=VIDEO_ID"
 
-# Ou com URL curta
-uv run main.py "https://youtu.be/VIDEO_ID"
-```
-
-### Opções Disponíveis
-```bash
-# Mostrar ajuda
-uv run main.py --help
-
 # Modo verboso (mais detalhes)
-uv run main.py -v "URL_DO_VIDEO"
+uv run main.py -v "https://youtu.be/VIDEO_ID"
 ```
 
 ### Exemplos
 ```bash
-# Transcrever uma apresentação
-uv run main.py "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+# Interface interativa (recomendado)
+uv run main.py
 
-# Transcrever com output verboso
+# Linha de comando tradicional
+uv run main.py "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 uv run main.py -v "https://youtu.be/dQw4w9WgXcQ"
 ```
 
@@ -91,8 +99,14 @@ As transcrições são salvas como arquivos Markdown com a seguinte estrutura:
 
 ## 🛠️ Funcionalidades Técnicas
 
-- **Download de Áudio**: Usa `yt-dlp` para extrair áudio em alta qualidade
-- **Transcrição**: Utiliza o modelo `gpt-4o-transcribe` da OpenAI
+- **Interface Interativa**: Menu amigável com Rich e Inquirer
+- **Download de Áudio**: Usa `yt-dlp` para extrair áudio em alta qualidade  
+- **Transcrição Inteligente**: 
+  - `gpt-4o-transcribe` para arquivos pequenos/médios (melhor qualidade)
+  - `whisper-1` para arquivos grandes (>15MB) ou longos (>10min)
+- **Chunking Automático**: Divide vídeos longos em segmentos de 10 minutos
+- **Gerenciamento de Arquivos**: Visualizar, abrir e deletar transcrições
+- **Configurações**: Modo verboso, duração de chunks, configuração de API
 - **Limpeza**: Remove arquivos temporários automaticamente
 - **Validação**: Verifica URLs do YouTube antes de processar
 - **Sanitização**: Nomes de arquivo seguros e compatíveis
