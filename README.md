@@ -5,6 +5,7 @@ Koryn é uma ferramenta CLI simples e poderosa para transcrever vídeos do YouTu
 ## ✨ Características
 
 - 📥 Download automático de áudio de vídeos do YouTube
+- 🎥 **NOVO**: Transcrição em lote de arquivos MP4 locais
 - 🎧 Transcrição usando modelos OpenAI avançados (`gpt-4o-transcribe` e `whisper-1`)
 - 📝 Salvamento automático em formato Markdown
 - 🎮 Interface CLI interativa e amigável
@@ -45,6 +46,7 @@ uv run main.py
 
 A interface interativa oferece:
 - 🎬 Menu para transcrever novos vídeos
+- 🎥 **NOVO**: Transcrição em lote de pastas com MP4s
 - 📁 Visualização de transcrições existentes  
 - ⚙️ Configurações avançadas
 - 📖 Abrir/deletar transcrições
@@ -69,17 +71,47 @@ uv run main.py "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 uv run main.py -v "https://youtu.be/dQw4w9WgXcQ"
 ```
 
+### 🎥 Transcrição em Lote de MP4s
+```bash
+# 1. Execute o Koryn
+uv run main.py
+
+# 2. Selecione: "🎥 Transcrever pasta de MP4s"
+
+# 3. Digite o caminho da pasta com seus MP4s
+# Exemplo: /Users/usuario/Videos/
+# Exemplo: ./meus_videos/
+# Exemplo: ~/Downloads/
+
+# 4. Confirme o processamento
+
+# Resultado: Pasta 'transcriptions/' será criada com todas as transcrições!
+```
+
 ## 📁 Estrutura de Arquivos
 
 ```
 koryn/
 ├── main.py              # Aplicação principal
-├── transcricoes/        # Pasta onde ficam as transcrições
+├── cli_interactive.py   # Interface interativa
+├── transcricoes/        # Transcrições de YouTube
 │   ├── Video_1.md      # Transcrição do Video 1
 │   └── Video_2.md      # Transcrição do Video 2
 ├── .env                 # Suas configurações (não commitado)
 ├── .env.example         # Exemplo de configuração
 └── README.md           # Este arquivo
+```
+
+### Para transcrições em lote:
+```
+sua_pasta_de_videos/
+├── video1.mp4
+├── video2.mp4
+├── video3.mp4
+└── transcriptions/      # Criada automaticamente
+    ├── video1.md
+    ├── video2.md
+    └── video3.md
 ```
 
 ## 📝 Formato das Transcrições
@@ -116,7 +148,10 @@ As transcrições são salvas como arquivos Markdown com a seguinte estrutura:
 - Python 3.11+
 - Chave da API OpenAI
 - Conexão com internet
-- FFmpeg (instalado automaticamente pelo yt-dlp)
+- FFmpeg (para transcrições locais de MP4)
+  - macOS: `brew install ffmpeg`
+  - Ubuntu: `sudo apt install ffmpeg`
+  - Windows: [ffmpeg.org](https://ffmpeg.org/)
 
 ## 📄 Licença
 
