@@ -73,7 +73,7 @@ class KorynInteractiveApp:
         choices = [
             "🎬 Transcrever novo vídeo",
             "📁 Ver transcrições existentes",
-            "🎥 Transcrever pasta de MP4s",
+            "🎵 Transcrever pasta (MP4/MP3)",
             "⚙️ Configurações",
             "ℹ️ Sobre o Koryn",
             "🚪 Sair"
@@ -362,46 +362,101 @@ class KorynInteractiveApp:
         else:
             console.print("❌ [yellow]Operação cancelada.[/yellow]")
     
-    def batch_transcribe_mp4s(self):
-        """Interface para transcrição em lote de arquivos MP4"""
-        console.print("\n[bold blue]🎥 Transcrição em Lote de MP4s[/bold blue]")
-        console.print("[dim]Transcreva todos os arquivos MP4 de uma pasta[/dim]\n")
+    def batch_transcribe_folder(self):
+        """Interface para transcrição em lote de arquivos MP4 e MP3"""
+        console.print("\n[bold blue]🎵 Transcrição em Lote de Arquivos de Áudio[/bold blue]")
+        console.print("[dim]Transcreva todos os arquivos MP4 e MP3 de uma pasta[/dim]\n")
         
-        # Pedir caminho da pasta
-        questions = [
-            inquirer.Text('folder_path',
-                message="Digite o caminho da pasta com os arquivos MP4",
-                validate=lambda _, x: self.validate_folder_path(x)
-            ),
-        ]
+        console.print("[yellow]💡 Exemplos de caminhos:[/yellow]")
+        console.print("   • [cyan]~/Downloads/[/cyan] (pasta Downloads)")
+        console.print("   • [cyan]./videos/[/cyan] (pasta videos na pasta atual)")
+        console.print("   • [cyan]/Users/seu_usuario/Videos/[/cyan] (caminho completo)")
+        console.print()
         
-        answers = inquirer.prompt(questions)
-        if not answers:
-            return
+        # Pedir caminho da pasta com validação manual
+        while True:
+            questions = [
+                inquirer.Text('folder_path',
+                    message="Digite o caminho da pasta com os arquivos MP4/MP3",
+                ),
+            ]
+            
+            answers = inquirer.prompt(questions)
+            if not answers:
+                return
+            
+            path_input = answers['folder_path'].strip()
+            
+            # Validar caminho
+            if not path_input:
+                console.print("❌ [red]Por favor, digite um caminho válido.[/red]\n")
+                continue
+            
+            folder_path = Path(path_input).expanduser().resolve()
+            
+            if not folder_path.exists():
+                console.print(f"❌ [red]Pasta não existe: {folder_path}[/red]\n")
+                retry = inquirer.confirm("Tentar novamente?", default=True)
+                if not retry:
+                    return
+                continue
+            
+            if not folder_path.is_dir():
+                console.print(f"❌ [red]Caminho não é uma pasta: {folder_path}[/red]\n")
+                retry = inquirer.confirm("Tentar novamente?", default=True)
+                if not retry:
+                    return
+                continue
+                
+            # Caminho válido, sair do loop
+            break
         
-        folder_path = Path(answers['folder_path']).expanduser().resolve()
+        # Encontrar arquivos MP4 e MP3
+        audio_files = (
+            list(folder_path.glob("*.mp4")) + list(folder_path.glob("*.MP4")) +
+            list(folder_path.glob("*.mp3")) + list(folder_path.glob("*.MP3"))
+        )
         
-        # Encontrar arquivos MP4
-        mp4_files = list(folder_path.glob("*.mp4")) + list(folder_path.glob("*.MP4"))
-        
-        if not mp4_files:
-            console.print(f"📁 [yellow]Nenhum arquivo MP4 encontrado em: {folder_path}[/yellow]")
+        if not audio_files:
+            console.print(f"📁 [yellow]Nenhum arquivo MP4 ou MP3 encontrado em: {folder_path}[/yellow]")
             input("\nPressione Enter para continuar...")
             return
         
         console.print(f"📁 Pasta: [cyan]{folder_path}[/cyan]")
-        console.print(f"🎬 Encontrados {len(mp4_files)} arquivos MP4:")
+        console.print(f"🎵 Encontrados {len(audio_files)} arquivos de áudio:")
         
         # Mostrar lista de arquivos
-        for i, file_path in enumerate(mp4_files, 1):
+        for i, file_path in enumerate(audio_files, 1):
             file_size = file_path.stat().st_size / (1024 * 1024)  # MB
-            console.print(f"  {i}. {file_path.name} ({file_size:.1f} MB)")
+            file_type = "🎬 MP4" if file_path.suffix.lower() == '.mp4' else "🎧 MP3"
+            console.print(f"  {i}. {file_path.name} ({file_size:.1f} MB) - {file_type}")
         
         # Confirmar processamento
         console.print()
-        confirm = inquirer.confirm(f"Deseja transcrever todos os {len(mp4_files)} arquivos?", default=True)
+        confirm = inquirer.confirm(f"Deseja transcrever todos os {len(audio_files)} arquivos?", default=True)
         if not confirm:
             return
+        
+        # Escolher formato de transcrição
+        console.print("\n[bold blue]📝 Formato de Transcrição[/bold blue]")
+        format_choices = [
+            "📄 Padrão (um arquivo por transcrição)",
+            "📋 Concatenado (um arquivo único com todas as transcrições)"
+        ]
+        
+        format_question = [
+            inquirer.List('format',
+                message="Escolha o formato de saída:",
+                choices=format_choices,
+                carousel=True
+            ),
+        ]
+        
+        format_answer = inquirer.prompt(format_question)
+        if not format_answer:
+            return
+        
+        is_concatenated = "Concatenado" in format_answer['format']
         
         # Criar pasta transcriptions
         transcriptions_folder = folder_path / "transcriptions"
@@ -411,6 +466,7 @@ class KorynInteractiveApp:
         # Processar arquivos
         successful = 0
         failed = 0
+        all_transcripts = []  # Para formato concatenado
         
         try:
             console.print("\n[yellow]🚀 Iniciando processamento em lote...[/yellow]")
@@ -421,29 +477,44 @@ class KorynInteractiveApp:
                 console=console
             ) as progress:
                 
-                main_task = progress.add_task(f"Processando {len(mp4_files)} arquivos...", total=len(mp4_files))
+                main_task = progress.add_task(f"Processando {len(audio_files)} arquivos...", total=len(audio_files))
                 
-                for i, mp4_file in enumerate(mp4_files, 1):
-                    current_task = progress.add_task(f"Arquivo {i}/{len(mp4_files)}: {mp4_file.name}", total=None)
+                for i, audio_file in enumerate(audio_files, 1):
+                    current_task = progress.add_task(f"Arquivo {i}/{len(audio_files)}: {audio_file.name}", total=None)
                     
                     try:
-                        # Processar arquivo MP4
-                        saved_path = self.process_local_mp4(mp4_file, transcriptions_folder, progress, current_task)
-                        successful += 1
-                        progress.update(current_task, description=f"✅ {mp4_file.name} - Concluído")
+                        if is_concatenated:
+                            # Para formato concatenado, coletar transcrições
+                            transcript_data = self.process_local_audio_for_concatenation(audio_file, progress, current_task)
+                            if transcript_data:
+                                all_transcripts.append(transcript_data)
+                                successful += 1
+                                progress.update(current_task, description=f"✅ {audio_file.name} - Concluído")
+                            else:
+                                failed += 1
+                                progress.update(current_task, description=f"❌ {audio_file.name} - Erro na transcrição")
+                        else:
+                            # Para formato padrão, salvar individualmente
+                            saved_path = self.process_local_audio(audio_file, transcriptions_folder, progress, current_task)
+                            successful += 1
+                            progress.update(current_task, description=f"✅ {audio_file.name} - Concluído")
                         
                     except Exception as e:
                         failed += 1
-                        progress.update(current_task, description=f"❌ {mp4_file.name} - Erro: {str(e)[:50]}...")
-                        console.print(f"❌ [red]Erro ao processar {mp4_file.name}: {e}[/red]")
+                        progress.update(current_task, description=f"❌ {audio_file.name} - Erro: {str(e)[:50]}...")
+                        console.print(f"❌ [red]Erro ao processar {audio_file.name}: {e}[/red]")
                     
                     progress.update(main_task, advance=1)
                     progress.remove_task(current_task)
                 
                 progress.update(main_task, description="Processamento concluído!")
             
+            # Se formato concatenado, salvar arquivo único
+            if is_concatenated and all_transcripts:
+                self.save_concatenated_transcript(all_transcripts, transcriptions_folder)
+            
             # Mostrar resultado final
-            self.show_batch_result(successful, failed, transcriptions_folder)
+            self.show_batch_result(successful, failed, transcriptions_folder, is_concatenated)
             
         except KeyboardInterrupt:
             console.print("\n\n[yellow]⚠️ Processamento interrompido pelo usuário[/yellow]")
@@ -454,42 +525,69 @@ class KorynInteractiveApp:
             console.print(f"\n❌ [red]Erro no processamento em lote: {e}[/red]")
             input("\nPressione Enter para continuar...")
     
-    def validate_folder_path(self, path):
-        """Valida caminho da pasta"""
-        if not path:
-            return False
-        
-        folder_path = Path(path).expanduser().resolve()
-        if not folder_path.exists():
-            console.print(f"❌ [red]Pasta não existe: {folder_path}[/red]")
-            return False
-        
-        if not folder_path.is_dir():
-            console.print(f"❌ [red]Caminho não é uma pasta: {folder_path}[/red]")
-            return False
-        
-        return True
-    
-    def process_local_mp4(self, mp4_file: Path, output_folder: Path, progress, task_id):
-        """Processa um arquivo MP4 local"""
-        # Extrair áudio do MP4
-        progress.update(task_id, description=f"Extraindo áudio: {mp4_file.name}")
-        audio_path = self.extract_audio_from_mp4(mp4_file)
+    def process_local_audio(self, audio_file: Path, output_folder: Path, progress, task_id):
+        """Processa um arquivo de áudio local (MP4 ou MP3)"""
+        # Determinar se precisa extrair áudio ou usar diretamente
+        if audio_file.suffix.lower() == '.mp4':
+            # Extrair áudio do MP4
+            progress.update(task_id, description=f"Extraindo áudio: {audio_file.name}")
+            audio_path = self.extract_audio_from_mp4(audio_file)
+            needs_cleanup = True
+        else:
+            # MP3 - usar diretamente
+            audio_path = str(audio_file)
+            needs_cleanup = False
         
         try:
             # Transcrever áudio
-            progress.update(task_id, description=f"Transcrevendo: {mp4_file.name}")
+            progress.update(task_id, description=f"Transcrevendo: {audio_file.name}")
             transcript = self.transcriber.transcribe_audio(audio_path)
             
             # Salvar transcrição
-            progress.update(task_id, description=f"Salvando: {mp4_file.name}")
-            saved_path = self.save_local_transcript(transcript, mp4_file.stem, output_folder)
+            progress.update(task_id, description=f"Salvando: {audio_file.name}")
+            saved_path = self.save_local_transcript(transcript, audio_file.stem, output_folder)
             
             return saved_path
             
         finally:
-            # Limpar arquivo de áudio temporário
-            if os.path.exists(audio_path):
+            # Limpar arquivo de áudio temporário apenas se foi criado
+            if needs_cleanup and os.path.exists(audio_path):
+                os.remove(audio_path)
+    
+    def process_local_audio_for_concatenation(self, audio_file: Path, progress, task_id):
+        """Processa um arquivo de áudio para formato concatenado (retorna dados sem salvar)"""
+        # Determinar se precisa extrair áudio ou usar diretamente
+        if audio_file.suffix.lower() == '.mp4':
+            # Extrair áudio do MP4
+            progress.update(task_id, description=f"Extraindo áudio: {audio_file.name}")
+            audio_path = self.extract_audio_from_mp4(audio_file)
+            needs_cleanup = True
+            file_type = "video"
+        else:
+            # MP3 - usar diretamente
+            audio_path = str(audio_file)
+            needs_cleanup = False
+            file_type = "audio"
+        
+        try:
+            # Transcrever áudio
+            progress.update(task_id, description=f"Transcrevendo: {audio_file.name}")
+            transcript = self.transcriber.transcribe_audio(audio_path)
+            
+            # Retornar dados para concatenação
+            return {
+                'filename': audio_file.name,
+                'file_type': file_type,
+                'transcript': transcript
+            }
+            
+        except Exception as e:
+            print(f"Erro ao processar {audio_file.name}: {e}")
+            return None
+            
+        finally:
+            # Limpar arquivo de áudio temporário apenas se foi criado
+            if needs_cleanup and os.path.exists(audio_path):
                 os.remove(audio_path)
     
     def extract_audio_from_mp4(self, mp4_file: Path) -> str:
@@ -537,15 +635,54 @@ class KorynInteractiveApp:
         
         return str(filepath)
     
-    def show_batch_result(self, successful: int, failed: int, output_folder: Path):
+    def save_concatenated_transcript(self, transcripts_data: list, output_folder: Path) -> str:
+        """Salva transcrição concatenada em um único arquivo"""
+        # Nome do arquivo concatenado
+        filename = "transcricoes_concatenadas.md"
+        filepath = output_folder / filename
+        
+        # Criar conteúdo markdown concatenado
+        markdown_content = "# Transcrições Concatenadas\n\n"
+        markdown_content += f"*Transcrições geradas automaticamente usando Koryn - {len(transcripts_data)} arquivos processados*\n\n"
+        markdown_content += "---\n\n"
+        
+        for i, data in enumerate(transcripts_data, 1):
+            file_type_label = data['file_type']
+            filename = data['filename']
+            transcript = data['transcript']
+            
+            markdown_content += f"**{file_type_label} - {filename}**\n\n"
+            markdown_content += f"**Transcrição:**\n{transcript}\n\n"
+            
+            # Adicionar separador entre arquivos (exceto no último)
+            if i < len(transcripts_data):
+                markdown_content += "---\n\n"
+        
+        markdown_content += "\n---\n"
+        markdown_content += "*Transcrições geradas automaticamente usando Koryn*"
+        
+        with open(filepath, 'w', encoding='utf-8') as f:
+            f.write(markdown_content)
+        
+        console.print(f"📋 [green]Transcrição concatenada salva em: {filepath}[/green]")
+        return str(filepath)
+    
+    def show_batch_result(self, successful: int, failed: int, output_folder: Path, is_concatenated: bool = False):
         """Mostra resultado do processamento em lote"""
         total = successful + failed
+        
+        format_info = ""
+        if is_concatenated:
+            format_info = f"   📋 Formato: Concatenado (1 arquivo único)\n"
+        else:
+            format_info = f"   📄 Formato: Padrão ({successful} arquivos individuais)\n"
         
         result_panel = Panel(
             f"[green]🎉 Processamento em lote concluído![/green]\n\n"
             f"📊 Resultados:\n"
             f"   ✅ Sucessos: {successful}/{total}\n"
             f"   ❌ Falhas: {failed}/{total}\n"
+            f"{format_info}"
             f"   📁 Pasta de saída: [cyan]{output_folder}[/cyan]\n\n"
             f"[yellow]💡 Dica:[/yellow] As transcrições estão salvas na pasta 'transcriptions'",
             title="📈 Relatório Final",
@@ -563,7 +700,9 @@ class KorynInteractiveApp:
 
 [yellow]Funcionalidades:[/yellow]
 • 📥 Download automático de áudio do YouTube
-• 🎥 Transcrição em lote de arquivos MP4 locais
+• 🎵 Transcrição em lote de arquivos MP4 e MP3 locais
+• 📄 Formato padrão: um arquivo por transcrição
+• 📋 Formato concatenado: um arquivo único com todas as transcrições
 • 🎧 Transcrição usando modelos OpenAI avançados
 • 📝 Salvamento em formato Markdown
 • ⚡ Divisão automática para vídeos longos
@@ -584,6 +723,8 @@ class KorynInteractiveApp:
 • Arquivos > 15MB usam whisper-1 para maior confiabilidade
 • Use modo verboso para ver estatísticas detalhadas
 • Transcrições em lote criam pasta 'transcriptions' automaticamente
+• Suporte para arquivos MP4 (extrai áudio) e MP3 (usa diretamente)
+• Formato concatenado gera arquivo 'transcricoes_concatenadas.md'
         """
         
         console.print(Panel(about_text, title="ℹ️ Sobre o Koryn", style="blue"))
@@ -615,8 +756,8 @@ class KorynInteractiveApp:
                 elif action == "📁 Ver transcrições existentes":
                     self.show_existing_transcripts()
                 
-                elif action == "🎥 Transcrever pasta de MP4s":
-                    self.batch_transcribe_mp4s()
+                elif action == "🎵 Transcrever pasta (MP4/MP3)":
+                    self.batch_transcribe_folder()
                 
                 elif action == "⚙️ Configurações":
                     self.show_settings()

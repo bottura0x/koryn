@@ -10,4 +10,5 @@ dependencies = [
     "python-dotenv>=1.1.1",
     "rich>=14.1.0",
     "yt-dlp>=2025.7.21",
+    "instaloader>=4.12.4",
 ]
